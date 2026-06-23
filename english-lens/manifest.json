@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "English Lens",
+  "version": "0.1.0",
+  "description": "Interactive English learning on any webpage",
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["https://translate.googleapis.com/*"],
+  "background": {
+    "service_worker": "src/background/index.ts",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["src/content/index.tsx"]
+    }
+  ],
+  "action": {
+    "default_popup": "src/popup/index.html",
+    "default_icon": "icons/icon48.png"
+  },
+  "icons": {
+    "48": "icons/icon48.png"
+  }
+}

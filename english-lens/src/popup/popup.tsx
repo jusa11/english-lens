@@ -1,12 +1,86 @@
-import { createRoot } from 'react-dom/client'
+import { createRoot } from 'react-dom/client';
 
-function Popup() {
-  return (
-    <div>
-      <h2>English Lens</h2>
-      <p>Hover over any English word to see its translation.</p>
-    </div>
-  )
+async function savePdfToIndexedDB(base64: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('english-lens', 1);
+
+    request.onupgradeneeded = (e) => {
+      const db = (e.target as IDBOpenDBRequest).result;
+      if (!db.objectStoreNames.contains('pdfs')) {
+        db.createObjectStore('pdfs');
+      }
+    };
+
+    request.onsuccess = (e) => {
+      const db = (e.target as IDBOpenDBRequest).result;
+      const tx = db.transaction('pdfs', 'readwrite');
+      tx.objectStore('pdfs').put(base64, 'pending');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    };
+
+    request.onerror = () => reject(request.error);
+  });
 }
 
-createRoot(document.getElementById('root')!).render(<Popup />)
+function Popup() {
+  function openPdf() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.pdf';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const base64 = reader.result as string;
+        await savePdfToIndexedDB(base64);
+        const viewerUrl = chrome.runtime.getURL('pdfjs/web/viewer.html');
+        chrome.tabs.create({ url: viewerUrl });
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+
+  return (
+    <div
+      style={{
+        width: 260,
+        padding: '16px',
+        fontFamily: 'system-ui, sans-serif',
+        background: '#1e1e2e',
+        color: '#cdd6f4',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+        <span style={{ fontSize: 20 }}>📖</span>
+        <span style={{ fontWeight: 700, fontSize: 16 }}>English Lens</span>
+      </div>
+
+      <button
+        onClick={openPdf}
+        style={{
+          width: '100%',
+          padding: '10px',
+          background: '#cba6f7',
+          color: '#1e1e2e',
+          border: 'none',
+          borderRadius: 8,
+          fontWeight: 700,
+          fontSize: 13,
+          cursor: 'pointer',
+        }}
+      >
+        📄 Open PDF
+      </button>
+
+      <div style={{ marginTop: 12, fontSize: 11, color: '#6c7086', textAlign: 'center' }}>
+        Hover over any English word to translate
+      </div>
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<Popup />);

@@ -31,7 +31,29 @@ export function getWordAtPoint(x, y) {
     return { word, sentence, rect };
 }
 function getSentenceAround(node, word) {
-    // Поднимаемся до блочного элемента
+    // Для PDF берём текст только из самого текстового узла и соседей
+    const isPdf = !!document.querySelector('.textLayer');
+    if (isPdf) {
+        // В PDF собираем текст из соседних span элементов в пределах одного абзаца
+        const parent = node.parentElement;
+        if (!parent)
+            return word;
+        // Берём все соседние span'ы рядом
+        const siblings = Array.from(parent.parentElement?.children ?? []);
+        const parentIndex = siblings.indexOf(parent);
+        // Берём несколько элементов вокруг текущего
+        const nearby = siblings
+            .slice(Math.max(0, parentIndex - 5), parentIndex + 6)
+            .map((el) => el.innerText)
+            .join(' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        // Ищем предложение с нашим словом
+        const sentences = nearby.split(/(?<=[.!?])\s+/);
+        const match = sentences.find((s) => s.includes(word));
+        return (match ?? nearby).trim().slice(0, 500);
+    }
+    // Для обычных страниц — старая логика
     let el = node.parentElement;
     while (el && el.parentElement) {
         const display = getComputedStyle(el).display;
@@ -40,9 +62,7 @@ function getSentenceAround(node, word) {
         el = el.parentElement;
     }
     const blockText = el?.innerText ?? node.textContent ?? '';
-    // Разбиваем на предложения и ищем то, где есть наше слово
     const sentences = blockText.split(/(?<=[.!?])\s+/);
-    const match = sentences.find(s => s.includes(word));
-    // Берём первые 200 символов чтобы не слать огромный текст в API
-    return (match ?? blockText).trim().slice(0, 200);
+    const match = sentences.find((s) => s.includes(word));
+    return (match ?? blockText).trim().slice(0, 500);
 }

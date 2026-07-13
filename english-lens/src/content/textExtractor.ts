@@ -1,59 +1,81 @@
 export interface WordAtPoint {
-  word: string
-  sentence: string
-  rect: DOMRect
+  word: string;
+  sentence: string;
+  rect: DOMRect;
 }
 
 export function getWordAtPoint(x: number, y: number): WordAtPoint | null {
   // Получаем позицию курсора в тексте
-  const range = document.caretRangeFromPoint(x, y)
-  if (!range) return null
+  const range = document.caretRangeFromPoint(x, y);
+  if (!range) return null;
 
-  const node = range.startContainer
-  if (node.nodeType !== Node.TEXT_NODE) return null
+  const node = range.startContainer;
+  if (node.nodeType !== Node.TEXT_NODE) return null;
 
-  const text = node.textContent ?? ''
-  const offset = range.startOffset
+  const text = node.textContent ?? '';
+  const offset = range.startOffset;
 
   // Проверяем что под курсором вообще буква
-  if (!/[a-zA-Z]/.test(text[offset] ?? '')) return null
+  if (!/[a-zA-Z]/.test(text[offset] ?? '')) return null;
 
   // Расширяем до границ слова
-  let start = offset
-  let end = offset
-  while (start > 0 && /[a-zA-Z'-]/.test(text[start - 1])) start--
-  while (end < text.length && /[a-zA-Z'-]/.test(text[end])) end++
+  let start = offset;
+  let end = offset;
+  while (start > 0 && /[a-zA-Z'-]/.test(text[start - 1])) start--;
+  while (end < text.length && /[a-zA-Z'-]/.test(text[end])) end++;
 
-  const word = text.slice(start, end)
-  if (word.length < 2) return null
+  const word = text.slice(start, end);
+  if (word.length < 2) return null;
 
   // Получаем предложение — берём текст блочного родителя
-  const sentence = getSentenceAround(node as Text, word)
+  const sentence = getSentenceAround(node as Text, word);
 
   // Получаем координаты слова для позиционирования тултипа
-  const wordRange = document.createRange()
-  wordRange.setStart(node, start)
-  wordRange.setEnd(node, end)
-  const rect = wordRange.getBoundingClientRect()
+  const wordRange = document.createRange();
+  wordRange.setStart(node, start);
+  wordRange.setEnd(node, end);
+  const rect = wordRange.getBoundingClientRect();
 
-  return { word, sentence, rect }
+  return { word, sentence, rect };
 }
 
 function getSentenceAround(node: Text, word: string): string {
-  // Поднимаемся до блочного элемента
-  let el: Node | null = node.parentElement
-  while (el && el.parentElement) {
-    const display = getComputedStyle(el as Element).display
-    if (['block', 'list-item', 'flex', 'grid', 'table-cell'].includes(display)) break
-    el = el.parentElement
+  // Для PDF берём текст только из самого текстового узла и соседей
+  const isPdf = !!document.querySelector('.textLayer');
+
+  if (isPdf) {
+    // В PDF собираем текст из соседних span элементов в пределах одного абзаца
+    const parent = node.parentElement;
+    if (!parent) return word;
+
+    // Берём все соседние span'ы рядом
+    const siblings = Array.from(parent.parentElement?.children ?? []);
+    const parentIndex = siblings.indexOf(parent);
+
+    // Берём несколько элементов вокруг текущего
+    const nearby = siblings
+      .slice(Math.max(0, parentIndex - 5), parentIndex + 6)
+      .map((el) => (el as HTMLElement).innerText)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    // Ищем предложение с нашим словом
+    const sentences = nearby.split(/(?<=[.!?])\s+/);
+    const match = sentences.find((s) => s.includes(word));
+    return (match ?? nearby).trim().slice(0, 500);
   }
 
-  const blockText = (el as HTMLElement)?.innerText ?? node.textContent ?? ''
+  // Для обычных страниц — старая логика
+  let el: Node | null = node.parentElement;
+  while (el && el.parentElement) {
+    const display = getComputedStyle(el as Element).display;
+    if (['block', 'list-item', 'flex', 'grid', 'table-cell'].includes(display)) break;
+    el = el.parentElement;
+  }
 
-  // Разбиваем на предложения и ищем то, где есть наше слово
-  const sentences = blockText.split(/(?<=[.!?])\s+/)
-  const match = sentences.find(s => s.includes(word))
-
-  // Берём первые 200 символов чтобы не слать огромный текст в API
-  return (match ?? blockText).trim().slice(0, 200)
+  const blockText = (el as HTMLElement)?.innerText ?? node.textContent ?? '';
+  const sentences = blockText.split(/(?<=[.!?])\s+/);
+  const match = sentences.find((s) => s.includes(word));
+  return (match ?? blockText).trim().slice(0, 500);
 }
